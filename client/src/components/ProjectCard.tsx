@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Eye, Edit, Archive, Clock, Users } from "lucide-react";
 import { useState } from "react";
+import { useLocation } from "wouter";
 
 export type ProjectType = "case" | "intelligence" | "operation";
 export type ProjectStatus = "active" | "pending" | "closed";
@@ -29,6 +30,7 @@ export function ProjectCard({
   description,
 }: ProjectCardProps) {
   const [isHovered, setIsHovered] = useState(false);
+  const [, setLocation] = useLocation();
 
   const typeConfig = {
     case: {
@@ -114,7 +116,7 @@ export function ProjectCard({
             size="sm"
             variant="outline"
             className="flex-1"
-            onClick={() => console.log("View project:", id)}
+            onClick={() => setLocation(`/projects/${id}`)}
             data-testid={`button-view-${id}`}
           >
             <Eye className="w-4 h-4 mr-1.5" />

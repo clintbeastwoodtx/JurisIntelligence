@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import {
   Dialog,
   DialogContent,
@@ -18,6 +20,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ProjectType } from "./ProjectCard";
+import { useToast } from "@/hooks/use-toast";
+import type { InsertProject } from "@shared/schema";
 
 interface CreateProjectDialogProps {
   open: boolean;
@@ -29,14 +33,51 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("medium");
+  const { toast } = useToast();
+
+  const createMutation = useMutation({
+    mutationFn: async (data: Partial<InsertProject>) => {
+      const response = await fetch("/api/projects", {
+        method: "POST",
+        body: JSON.stringify(data),
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Failed to create project");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      toast({
+        title: "Success",
+        description: "Project created successfully",
+      });
+      setTitle("");
+      setDescription("");
+      setPriority("medium");
+      onOpenChange(false);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create project",
+        variant: "destructive",
+      });
+    },
+  });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    console.log("Create project:", { projectType, title, description, priority });
-    setTitle("");
-    setDescription("");
-    setPriority("medium");
-    onOpenChange(false);
+    createMutation.mutate({
+      type: projectType,
+      title,
+      description: description || undefined,
+      priority: priority as "low" | "medium" | "high",
+      status: "pending",
+      assignedOfficers: [],
+    });
   };
 
   return (
@@ -110,12 +151,17 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
               type="button"
               variant="outline"
               onClick={() => onOpenChange(false)}
+              disabled={createMutation.isPending}
               data-testid="button-cancel"
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={!title.trim()} data-testid="button-create">
-              Create Project
+            <Button
+              type="submit"
+              disabled={!title.trim() || createMutation.isPending}
+              data-testid="button-create"
+            >
+              {createMutation.isPending ? "Creating..." : "Create Project"}
             </Button>
           </div>
         </form>

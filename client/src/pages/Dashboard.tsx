@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatCard } from "@/components/StatCard";
 import { ProjectCard, ProjectType, ProjectStatus } from "@/components/ProjectCard";
 import { FolderOpen, Shield, Briefcase, Sparkles, Plus, Search } from "lucide-react";
+import type { Project } from "@shared/schema";
 import {
   Select,
   SelectContent,
@@ -21,74 +23,26 @@ export default function Dashboard({ onCreateProject }: DashboardProps) {
   const [filterType, setFilterType] = useState<ProjectType | "all">("all");
   const [filterStatus, setFilterStatus] = useState<ProjectStatus | "all">("all");
 
-  const mockProjects = [
-    {
-      id: "CASE-2024-089",
-      title: "Downtown Robbery Investigation",
-      type: "case" as ProjectType,
-      status: "active" as ProjectStatus,
-      assignedOfficers: ["Det. Smith", "Off. Johnson"],
-      createdDate: "2024-01-15",
-      priority: "high" as const,
-      description: "Investigation into a series of robberies in the downtown business district",
+  const { data: projects = [], isLoading } = useQuery<Project[]>({
+    queryKey: ["/api/projects", { type: filterType !== "all" ? filterType : undefined, status: filterStatus !== "all" ? filterStatus : undefined, search: searchQuery || undefined }],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (filterType !== "all") params.set("type", filterType);
+      if (filterStatus !== "all") params.set("status", filterStatus);
+      if (searchQuery) params.set("search", searchQuery);
+      
+      const response = await fetch(`/api/projects?${params.toString()}`);
+      if (!response.ok) {
+        throw new Error("Failed to fetch projects");
+      }
+      return response.json();
     },
-    {
-      id: "INTEL-2024-042",
-      title: "Organized Crime Network Analysis",
-      type: "intelligence" as ProjectType,
-      status: "active" as ProjectStatus,
-      assignedOfficers: ["Det. Anderson", "Det. Martinez", "Off. Chen"],
-      createdDate: "2024-01-10",
-      priority: "high" as const,
-      description: "Intelligence gathering on suspected organized crime operations",
-    },
-    {
-      id: "OP-2024-013",
-      title: "Operation Safe Streets",
-      type: "operation" as ProjectType,
-      status: "pending" as ProjectStatus,
-      assignedOfficers: ["Sgt. Williams", "Det. Thompson"],
-      createdDate: "2024-01-08",
-      priority: "medium" as const,
-      description: "Coordinated effort to reduce street crime in high-risk areas",
-    },
-    {
-      id: "CASE-2024-076",
-      title: "Vehicle Theft Ring",
-      type: "case" as ProjectType,
-      status: "active" as ProjectStatus,
-      assignedOfficers: ["Det. Davis"],
-      createdDate: "2024-01-05",
-      priority: "medium" as const,
-      description: "Investigation into organized vehicle theft operations",
-    },
-    {
-      id: "INTEL-2024-038",
-      title: "Cybercrime Threat Assessment",
-      type: "intelligence" as ProjectType,
-      status: "closed" as ProjectStatus,
-      assignedOfficers: ["Det. Lee", "Tech. Wilson"],
-      createdDate: "2023-12-20",
-      priority: "low" as const,
-    },
-    {
-      id: "OP-2024-009",
-      title: "Community Outreach Initiative",
-      type: "operation" as ProjectType,
-      status: "active" as ProjectStatus,
-      assignedOfficers: ["Off. Garcia", "Off. Brown"],
-      createdDate: "2023-12-15",
-      priority: "low" as const,
-    },
-  ];
-
-  const filteredProjects = mockProjects.filter((project) => {
-    const matchesSearch = project.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      project.id.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesType = filterType === "all" || project.type === filterType;
-    const matchesStatus = filterStatus === "all" || project.status === filterStatus;
-    return matchesSearch && matchesType && matchesStatus;
   });
+
+  // Calculate stats
+  const activeCases = projects.filter(p => p.type === "case" && p.status === "active").length;
+  const activeIntel = projects.filter(p => p.type === "intelligence" && p.status === "active").length;
+  const activeOps = projects.filter(p => p.type === "operation" && p.status === "active").length;
 
   return (
     <div className="space-y-8">
@@ -102,28 +56,25 @@ export default function Dashboard({ onCreateProject }: DashboardProps) {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard
           title="Active Cases"
-          value={24}
+          value={activeCases}
           icon={FolderOpen}
-          trend={{ value: 12, label: "from last month" }}
           iconColor="text-chart-1"
         />
         <StatCard
           title="Intelligence Reports"
-          value={18}
+          value={activeIntel}
           icon={Shield}
-          trend={{ value: -5, label: "from last month" }}
           iconColor="text-chart-2"
         />
         <StatCard
           title="Active Operations"
-          value={7}
+          value={activeOps}
           icon={Briefcase}
-          trend={{ value: 3, label: "from last month" }}
           iconColor="text-chart-3"
         />
         <StatCard
-          title="AI Queries Today"
-          value={142}
+          title="Total Projects"
+          value={projects.length}
           icon={Sparkles}
           iconColor="text-chart-4"
         />
@@ -131,7 +82,7 @@ export default function Dashboard({ onCreateProject }: DashboardProps) {
 
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-4 flex-wrap">
-          <h2 className="text-2xl font-semibold">Recent Projects</h2>
+          <h2 className="text-2xl font-semibold">Projects</h2>
           <Button onClick={onCreateProject} data-testid="button-create-project">
             <Plus className="w-4 h-4 mr-2" />
             Create Project
@@ -173,14 +124,29 @@ export default function Dashboard({ onCreateProject }: DashboardProps) {
           </Select>
         </div>
 
-        {filteredProjects.length === 0 ? (
+        {isLoading ? (
+          <div className="text-center py-12">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+            <p className="text-muted-foreground">Loading projects...</p>
+          </div>
+        ) : projects.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
-            <p>No projects found matching your filters</p>
+            <p>No projects found. Create your first project to get started.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-            {filteredProjects.map((project) => (
-              <ProjectCard key={project.id} {...project} />
+            {projects.map((project) => (
+              <ProjectCard
+                key={project.id}
+                id={project.projectNumber}
+                title={project.title}
+                type={project.type}
+                status={project.status}
+                assignedOfficers={project.assignedOfficers}
+                createdDate={new Date(project.createdAt).toLocaleDateString()}
+                priority={project.priority}
+                description={project.description || undefined}
+              />
             ))}
           </div>
         )}

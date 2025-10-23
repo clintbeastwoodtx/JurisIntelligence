@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
 import {
   Dialog,
   DialogContent,
@@ -10,7 +12,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Send, Loader2, Sparkles } from "lucide-react";
+import { Send, Loader2, Sparkles, AlertCircle } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 export type QuestionType = "general" | "policy" | "law" | "scenario";
 
@@ -19,6 +22,7 @@ interface Message {
   type: "user" | "assistant";
   content: string;
   timestamp: Date;
+  isError?: boolean;
 }
 
 interface AIAssistantProps {
@@ -30,10 +34,42 @@ export function AIAssistant({ open, onOpenChange }: AIAssistantProps) {
   const [activeTab, setActiveTab] = useState<QuestionType>("general");
   const [query, setQuery] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const { toast } = useToast();
+
+  const aiMutation = useMutation({
+    mutationFn: async (data: { questionType: QuestionType; query: string }) => {
+      const response = await fetch("/api/ai/query", {
+        method: "POST",
+        body: JSON.stringify(data),
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Failed to get AI response");
+      }
+      return response.json() as Promise<{ response: string; isError?: boolean }>;
+    },
+    onSuccess: (data) => {
+      const assistantMessage: Message = {
+        id: Date.now().toString(),
+        type: "assistant",
+        content: data.response,
+        timestamp: new Date(),
+        isError: data.isError,
+      };
+      setMessages((prev) => [...prev, assistantMessage]);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to get AI response",
+        variant: "destructive",
+      });
+    },
+  });
 
   const handleSubmit = async () => {
-    if (!query.trim() || isLoading) return;
+    if (!query.trim() || aiMutation.isPending) return;
 
     const userMessage: Message = {
       id: Date.now().toString(),
@@ -43,21 +79,13 @@ export function AIAssistant({ open, onOpenChange }: AIAssistantProps) {
     };
 
     setMessages((prev) => [...prev, userMessage]);
+    const currentQuery = query;
     setQuery("");
-    setIsLoading(true);
 
-    console.log("AI Query submitted:", { type: activeTab, query });
-
-    setTimeout(() => {
-      const assistantMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        type: "assistant",
-        content: `This is a simulated AI response for your ${activeTab} question. In the full implementation, this will connect to LM Studio to provide detailed analysis.`,
-        timestamp: new Date(),
-      };
-      setMessages((prev) => [...prev, assistantMessage]);
-      setIsLoading(false);
-    }, 1500);
+    await aiMutation.mutateAsync({
+      questionType: activeTab,
+      query: currentQuery,
+    });
   };
 
   const tabConfig = {
@@ -92,7 +120,7 @@ export function AIAssistant({ open, onOpenChange }: AIAssistantProps) {
             AI Assistant
           </DialogTitle>
           <DialogDescription>
-            Ask questions and get AI-powered assistance
+            Ask questions and get AI-powered assistance via LM Studio
           </DialogDescription>
         </DialogHeader>
 
@@ -129,9 +157,17 @@ export function AIAssistant({ open, onOpenChange }: AIAssistantProps) {
                           className={`max-w-[80%] rounded-md p-4 ${
                             message.type === "user"
                               ? "bg-primary text-primary-foreground"
+                              : message.isError
+                              ? "bg-muted border border-chart-5"
                               : "bg-muted"
                           }`}
                         >
+                          {message.isError && (
+                            <div className="flex items-center gap-2 mb-2 text-chart-5">
+                              <AlertCircle className="w-4 h-4" />
+                              <span className="text-xs font-medium">LM Studio Not Connected</span>
+                            </div>
+                          )}
                           <p className="text-sm whitespace-pre-wrap">{message.content}</p>
                           <p className="text-xs mt-2 opacity-70">
                             {message.timestamp.toLocaleTimeString()}
@@ -140,7 +176,7 @@ export function AIAssistant({ open, onOpenChange }: AIAssistantProps) {
                       </div>
                     ))
                   )}
-                  {isLoading && (
+                  {aiMutation.isPending && (
                     <div className="flex justify-start">
                       <div className="bg-muted rounded-md p-4 flex items-center gap-2">
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -167,7 +203,7 @@ export function AIAssistant({ open, onOpenChange }: AIAssistantProps) {
                 />
                 <Button
                   onClick={handleSubmit}
-                  disabled={!query.trim() || isLoading}
+                  disabled={!query.trim() || aiMutation.isPending}
                   className="self-end"
                   data-testid={`button-submit-${key}`}
                 >
