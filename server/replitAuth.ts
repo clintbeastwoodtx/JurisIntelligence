@@ -57,12 +57,26 @@ function updateUserSession(
 async function upsertUser(
   claims: any,
 ) {
+  // Support role assignment from OIDC claims (useful for testing)
+  // Valid roles: detective, officer, admin
+  const validRoles = ["detective", "officer", "admin"];
+  const role = validRoles.includes(claims["role"]) ? claims["role"] : "officer";
+  
+  console.log("[Auth] Upserting user with claims:", {
+    sub: claims["sub"],
+    email: claims["email"],
+    role: claims["role"],
+    assignedRole: role,
+    allClaims: claims,
+  });
+  
   await storage.upsertUser({
     id: claims["sub"],
     email: claims["email"],
     firstName: claims["first_name"],
     lastName: claims["last_name"],
     profileImageUrl: claims["profile_image_url"],
+    role: role as "detective" | "officer" | "admin",
   });
 }
 

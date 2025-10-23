@@ -72,7 +72,6 @@ export const projectTemplates = pgTable("project_templates", {
 export const upsertUserSchema = createInsertSchema(users).omit({
   createdAt: true,
   updatedAt: true,
-  role: true,
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({

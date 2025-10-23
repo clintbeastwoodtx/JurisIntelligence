@@ -138,7 +138,7 @@ export default function Dashboard({ onCreateProject }: DashboardProps) {
             {projects.map((project) => (
               <ProjectCard
                 key={project.id}
-                id={project.projectNumber}
+                id={project.id}
                 title={project.title}
                 type={project.type}
                 status={project.status}
